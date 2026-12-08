@@ -261,6 +261,19 @@
         }
       });
 
+      // ── Valores por defecto (se pueden cambiar) ──
+      // Subida: una mano tiene un único subtipo; si es ZOOM, cámbialo en el desplegable.
+      const VALORES_POR_DEFECTO = {
+        modalidad: 'NoLimitHoldem',
+        variedad:  'CASH_GAME',
+        subtipo:   '6Max - SIN ANTE'
+      };
+      modSelect.value = VALORES_POR_DEFECTO.modalidad;
+      modSelect.dispatchEvent(new Event('change'));    // rellena variedades
+      varSelect.value = VALORES_POR_DEFECTO.variedad;
+      varSelect.dispatchEvent(new Event('change'));    // rellena subtipos y niveles
+      subSelect.value = VALORES_POR_DEFECTO.subtipo;
+
       document.querySelectorAll(".street-buttons button").forEach(btn => {
         btn.addEventListener("click", () => {
           const tag = `[${btn.dataset.street}]`;
