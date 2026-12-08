@@ -546,6 +546,19 @@
             }
         });
 
+        // ── Filtros por defecto (se pueden cambiar) ──
+        // El resto (nivel, rival, clasificación, estado, posición) se queda en "todos".
+        const FILTROS_POR_DEFECTO = {
+            modalidad: 'NoLimitHoldem',
+            variedad:  'CASH_GAME',
+            subtipo:   '6Max - SIN ANTE'
+        };
+        modSelect.value = FILTROS_POR_DEFECTO.modalidad;
+        modSelect.dispatchEvent(new Event('change'));      // rellena variedades
+        varSelect.value = FILTROS_POR_DEFECTO.variedad;
+        varSelect.dispatchEvent(new Event('change'));      // rellena subtipos y niveles
+        subSelect.value = FILTROS_POR_DEFECTO.subtipo;
+
 
         // ── Mostrar/ocultar inputs de fecha según opción elegida ──
         document.getElementById('dateRangeType').addEventListener('change', function() {
