@@ -19,11 +19,11 @@ if (!$nick || !$password) {
 
 $conn = getDB();
 
+// Cualquier usuario registrado (igual que upload.php)
 $stmt = $conn->prepare(
-    'SELECT nick FROM users_hand_review WHERE nick = ? AND password = ? AND user_type = ?'
+    'SELECT nick FROM users_hand_review WHERE nick = ? AND password = ?'
 );
-$tipo = 'top_reg';
-$stmt->bind_param('sss', $nick, $password, $tipo);
+$stmt->bind_param('ss', $nick, $password);
 $stmt->execute();
 $res = $stmt->get_result();
 

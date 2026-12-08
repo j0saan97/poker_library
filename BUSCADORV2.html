@@ -374,9 +374,11 @@
             <div id="modal-info" class="modal-info"></div>
             <div id="modal-duda" class="modal-info" style="display:none; color:#f0c040;"></div>
 
-            <!-- Sección correccion top_reg -->
+            <!-- Corrección: visible para todos (con o sin login) -->
+            <div id="correccion-existente" class="modal-info" style="display:none; color:#2ecc71; margin-top:8px; white-space:pre-wrap;"></div>
+
+            <!-- Editar corrección: solo usuarios logueados -->
             <div id="modal-correccion" style="display:none; margin-top:14px; width:100%; max-width:600px;">
-                <div id="correccion-existente" style="display:none; color:#aaa; font-size:0.85rem; margin-bottom:8px;"></div>
                 <textarea id="correccion-texto" rows="3" placeholder="Escribe tu análisis de la mano..." 
                     style="width:100%; background:#1a1a2e; color:#fff; border:1px solid #0f3460; border-radius:6px; padding:8px; font-size:0.85rem; resize:vertical;"></textarea>
                 <button id="btnGuardarComentario" class="btn btn-sm btn-success mt-1 w-100">Guardar correccion</button>
@@ -596,9 +598,9 @@
             grid.innerHTML = manos.map((m, i) => {
                 const fecha    = new Date(m.fecha_registro).toLocaleDateString('es-ES');
                 const modalAb  = m.modalidad === 'NoLimitHoldem' ? 'NLH' : 'PLO';
-                const badge    = m.duda
-                    ? '<span class="hand-card__badge badge-pendiente">⚠ Pendiente</span>'
-                    : '<span class="hand-card__badge badge-revisada">✓ Revisada</span>';
+                const badge    = m.estado_revision === 'revisada'
+                    ? '<span class="hand-card__badge badge-revisada">✓ Revisada</span>'
+                    : '<span class="hand-card__badge badge-pendiente">⚠ Pendiente</span>';
                 const thumb    = m.ruta_imagen
                     ? `<img src="uploads/${m.ruta_imagen}" alt="mano" loading="lazy">`
                     : `<span class="no-img-icon">🃏</span>`;
@@ -662,19 +664,19 @@
             const txtExistente  = document.getElementById('correccion-existente');
             const txtComentario = document.getElementById('correccion-texto');
 
-            if (revisorNick) {
-                secComentario.style.display = 'block';
-                if (m.correccion) {
-                    txtExistente.textContent = `correccion:${m.correccion}`;
+            // La corrección se muestra a todos; editarla requiere login
+            const mostrarCorreccion = (texto) => {
+                if (texto) {
+                    txtExistente.innerHTML = '<strong>✓ Corrección:</strong> ';
+                    txtExistente.appendChild(document.createTextNode(texto));
                     txtExistente.style.display = 'block';
-                    txtComentario.value = m.correccion;
                 } else {
                     txtExistente.style.display = 'none';
-                    txtComentario.value = '';
                 }
-            } else {
-                secComentario.style.display = 'none';
-            }
+            };
+            mostrarCorreccion(m.correccion ? String(m.correccion).trim() : '');
+            txtComentario.value = m.correccion || '';
+            secComentario.style.display = revisorNick ? 'block' : 'none';
 
             document.getElementById('btnGuardarComentario').onclick = async () => {
                 const correccion = txtComentario.value.trim();
@@ -694,8 +696,8 @@
                 if (data.status === 'success') {
                     manosActuales[index].correccion = correccion;
                     manosActuales[index].estado_revision = 'revisada';
-                    txtExistente.textContent = `correccion:${correccion}`;
-                    txtExistente.style.display = 'block';
+                    mostrarCorreccion(correccion);
+                    renderGrid(manosActuales);          // la tarjeta pasa a "✓ Revisada"
                     alert('Corrección guardada');
                 } else {
                     alert('Error: ' + data.message);

@@ -22,12 +22,11 @@ if (!$nick || !$password || !$mano_id) {
 
 $conn = getDB();
 
-// ── VALIDAR QUE ES top_reg ────────────────────────────────────────────────
+// ── VALIDAR USUARIO (cualquier usuario registrado puede corregir) ─────────
 $stmt = $conn->prepare(
-    'SELECT nick FROM users_hand_review WHERE nick = ? AND password = ? AND user_type = ?'
+    'SELECT nick FROM users_hand_review WHERE nick = ? AND password = ?'
 );
-$tipo = 'top_reg';
-$stmt->bind_param('sss', $nick, $password, $tipo);
+$stmt->bind_param('ss', $nick, $password);
 $stmt->execute();
 $res = $stmt->get_result();
 
