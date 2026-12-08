@@ -4,12 +4,16 @@
 //
 // POST multipart/form-data con cabecera X-Api-Token.
 // Campos: hand_id, modalidad, variedad, subtipo, nivel, rival, posicion,
-//         narracionMano, duda, categorias (JSON de ids), jugador_alias,
-//         analisis_ia (opcional) y el archivo foto_mano.
+//         narracionMano, duda, correccion (opcional), categorias (JSON de ids),
+//         jugador_alias, analisis_ia (opcional) y el archivo foto_mano.
+//
+// Con correccion la mano entra como 'revisada'.
+// Si la mano ya existe (misma mano guardada en otra carpeta/spot) NO se duplica: se le
+// añaden las categorías enviadas y, si no tenía corrección, se rellena con la enviada.
 //
 // Respuestas JSON:
 //   201 {status: success, id, hand_id}      mano guardada
-//   409 {status: duplicate, id, hand_id}    esa mano ya estaba
+//   409 {status: duplicate, id, hand_id, categorias_anadidas, correccion_anadida}
 //   401 / 400 / 422 / 500 {status: error, message}
 //
 // Necesita en la misma carpeta: db_connect.php (getDB) y config_api.php (API_TOKEN).
@@ -48,6 +52,7 @@ $rival         = $_POST['rival'] ?? null;
 $posicion      = $_POST['posicion'] ?? 'all';
 $narracionMano = $_POST['narracionMano'] ?? null;
 $duda          = $_POST['duda'] ?? null;
+$correccion    = trim($_POST['correccion'] ?? '') !== '' ? trim($_POST['correccion']) : null;
 $jugador_alias = ($_POST['jugador_alias'] ?? '') !== '' ? $_POST['jugador_alias'] : null;
 $analisis_ia   = ($_POST['analisis_ia'] ?? '') !== '' ? $_POST['analisis_ia'] : null;
 $categorias    = json_decode($_POST['categorias'] ?? '[]', true);
@@ -79,18 +84,7 @@ if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'bmp'], true) || @getimagesiz
 $conn = getDB();
 $conn->set_charset('utf8mb4');
 
-// ── 4. DUPLICADO ─────────────────────────────────────────────────────────────
-$stmt = $conn->prepare('SELECT id FROM manos_review WHERE hand_id = ?');
-$stmt->bind_param('s', $hand_id);
-$stmt->execute();
-$dup = $stmt->get_result()->fetch_assoc();
-$stmt->close();
-if ($dup) {
-    responder(409, ['status' => 'duplicate', 'id' => (int)$dup['id'], 'hand_id' => $hand_id,
-                    'message' => 'La mano ya estaba en la biblioteca']);
-}
-
-// ── 5. VARIEDAD / SUBTIPO / CATEGORÍAS (deben existir, no se crean) ─────────
+// ── 4. VARIEDAD / SUBTIPO / CATEGORÍAS (deben existir, no se crean) ─────────
 $stmt = $conn->prepare('SELECT id FROM variedades WHERE nombre = ?');
 $stmt->bind_param('s', $variedad);
 $stmt->execute();
@@ -122,6 +116,48 @@ foreach ($categorias as $catId) {
     }
 }
 
+// ── 5. DUPLICADO: misma mano desde otra carpeta → añadir categoría (y corrección si falta)
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$stmt = $conn->prepare('SELECT id FROM manos_review WHERE hand_id = ?');
+$stmt->bind_param('s', $hand_id);
+$stmt->execute();
+$dup = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+if ($dup) {
+    $dup_id = (int)$dup['id'];
+    $catAnadidas = 0;
+    $corrAnadida = false;
+    try {
+        $conn->begin_transaction();
+        $stmt = $conn->prepare('INSERT IGNORE INTO mano_categorias (mano_id, categoria_id) VALUES (?, ?)');
+        foreach ($categorias as $catId) {
+            $stmt->bind_param('ii', $dup_id, $catId);
+            $stmt->execute();
+            $catAnadidas += $stmt->affected_rows;
+        }
+        $stmt->close();
+
+        if ($correccion !== null) {
+            $stmt = $conn->prepare(
+                "UPDATE manos_review SET correccion = ?, estado_revision = 'revisada'
+                  WHERE id = ? AND (correccion IS NULL OR TRIM(correccion) = '')"
+            );
+            $stmt->bind_param('si', $correccion, $dup_id);
+            $stmt->execute();
+            $corrAnadida = $stmt->affected_rows > 0;
+            $stmt->close();
+        }
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        error_log('api_upload.php (duplicado): ' . $e->getMessage());
+        responder(500, ['status' => 'error', 'message' => 'Error al actualizar la mano existente']);
+    }
+    responder(409, ['status' => 'duplicate', 'id' => $dup_id, 'hand_id' => $hand_id,
+                    'categorias_anadidas' => $catAnadidas, 'correccion_anadida' => $corrAnadida,
+                    'message' => 'La mano ya estaba en la biblioteca']);
+}
+
 // ── 6. GUARDAR IMAGEN + INSERT (transacción) ─────────────────────────────────
 $uploadDir = __DIR__ . '/uploads/';
 if (!is_dir($uploadDir)) {
@@ -134,20 +170,19 @@ if (!move_uploaded_file($f['tmp_name'], $destPath)) {
     responder(500, ['status' => 'error', 'message' => 'Error al guardar la imagen']);
 }
 
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 try {
     $conn->begin_transaction();
 
-    $estado = 'pendiente';
+    $estado = $correccion !== null ? 'revisada' : 'pendiente';
     $stmt = $conn->prepare(
         'INSERT INTO manos_review
             (hand_id, modalidad, variedad_id, subtipo_id, nivel_stake, tipo_rival, narracionMano,
-             duda, posicion, ruta_imagen, jugador_alias, analisis_ia, estado_revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             duda, correccion, posicion, ruta_imagen, jugador_alias, analisis_ia, estado_revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
-    $stmt->bind_param('ssiisssssssss', $hand_id, $modalidad, $variedad_id, $subtipo_id, $nivel,
-                      $rival, $narracionMano, $duda, $posicion, $uniqueName, $jugador_alias,
-                      $analisis_ia, $estado);
+    $stmt->bind_param('ssiissssssssss', $hand_id, $modalidad, $variedad_id, $subtipo_id, $nivel,
+                      $rival, $narracionMano, $duda, $correccion, $posicion, $uniqueName,
+                      $jugador_alias, $analisis_ia, $estado);
     $stmt->execute();
     $mano_id = $stmt->insert_id;
     $stmt->close();
