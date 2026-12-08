@@ -176,6 +176,7 @@
             line-height: 1.6;
         }
         .modal-info--top { margin-top: 0; margin-bottom: 10px; }
+        #modal-estado .hand-card__badge { font-size: 0.85em; margin: 0 8px 0 0; vertical-align: middle; }
 
         /* Ordenador: texto del modal más grande */
         @media (min-width: 992px) {
@@ -588,6 +589,13 @@
                 .catch(err => alert('Error de conexión: ' + err.message));
         }
 
+        // ── Etiqueta Pendiente / Revisada (tarjetas y modal) ──
+        function badgeEstado(m) {
+            return m.estado_revision === 'revisada'
+                ? '<span class="hand-card__badge badge-revisada">✓ Revisada</span>'
+                : '<span class="hand-card__badge badge-pendiente">⚠ Pendiente</span>';
+        }
+
         // ── Renderiza el grid de tarjetas ──
         function renderGrid(manos) {
             const grid        = document.getElementById('hands-grid');
@@ -609,9 +617,7 @@
             grid.innerHTML = manos.map((m, i) => {
                 const fecha    = new Date(m.fecha_registro).toLocaleDateString('es-ES');
                 const modalAb  = m.modalidad === 'NoLimitHoldem' ? 'NLH' : 'PLO';
-                const badge    = m.estado_revision === 'revisada'
-                    ? '<span class="hand-card__badge badge-revisada">✓ Revisada</span>'
-                    : '<span class="hand-card__badge badge-pendiente">⚠ Pendiente</span>';
+                const badge    = badgeEstado(m);
                 const thumb    = m.ruta_imagen
                     ? `<img src="uploads/${m.ruta_imagen}" alt="mano" loading="lazy">`
                     : `<span class="no-img-icon">🃏</span>`;
@@ -650,6 +656,7 @@
 
             const fecha = new Date(m.fecha_registro).toLocaleDateString('es-ES');
             info.innerHTML = `
+                <span id="modal-estado">${badgeEstado(m)}</span>
                 <strong style="color:#e94560">${m.modalidad}</strong> ·
                 ${m.variedad || ''} · ${m.subtipo || ''} &nbsp;|&nbsp;
                 Stake: <strong>${m.nivel_stake || '—'}</strong> &nbsp;|&nbsp;
@@ -708,6 +715,7 @@
                     manosActuales[index].correccion = correccion;
                     manosActuales[index].estado_revision = 'revisada';
                     mostrarCorreccion(correccion);
+                    document.getElementById('modal-estado').innerHTML = badgeEstado(manosActuales[index]);
                     renderGrid(manosActuales);          // la tarjeta pasa a "✓ Revisada"
                     alert('Corrección guardada');
                 } else {
