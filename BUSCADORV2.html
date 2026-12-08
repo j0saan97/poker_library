@@ -199,6 +199,40 @@
         }
         .modal-close:hover { opacity: 1; }
 
+        .modal-borrar {
+            position: fixed;
+            top: 18px; right: 70px;
+            background: none;
+            border: none;
+            font-size: 1.8rem;
+            cursor: pointer;
+            line-height: 1;
+            z-index: 10000;
+            opacity: 0.75;
+            transition: opacity 0.15s, transform 0.15s;
+        }
+        .modal-borrar:hover { opacity: 1; transform: scale(1.1); }
+
+        .confirm-borrar {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            z-index: 10001;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .confirm-borrar__box {
+            background: #1a1a2e;
+            border: 1px solid #e94560;
+            border-radius: 8px;
+            padding: 22px 26px;
+            max-width: 420px;
+            text-align: center;
+            color: #fff;
+            font-size: 1.05rem;
+        }
+        .confirm-borrar__btns { display: flex; gap: 12px; justify-content: center; margin-top: 14px; }
+        .confirm-borrar__btns .btn { min-width: 90px; font-weight: 600; }
+
         .modal-nav {
             position: fixed;
             top: 50%; transform: translateY(-50%);
@@ -377,6 +411,17 @@
     <!-- MODAL: imagen a pantalla completa -->
     <div id="img-modal" class="img-modal" role="dialog" aria-modal="true">
         <button id="modal-close" class="modal-close" aria-label="Cerrar">&times;</button>
+        <!-- Borrar mano: solo visible para el dueño (y0saan) -->
+        <button id="modal-borrar" class="modal-borrar" title="Borrar mano de la librería" aria-label="Borrar mano" style="display:none;">🗑️</button>
+        <div id="confirm-borrar" class="confirm-borrar" style="display:none;" role="alertdialog" aria-modal="true">
+            <div class="confirm-borrar__box">
+                <p>¿Seguro que quieres borrar esta mano de la librería?</p>
+                <div class="confirm-borrar__btns">
+                    <button id="confirm-si" class="btn btn-danger">SI</button>
+                    <button id="confirm-no" class="btn btn-secondary">NO</button>
+                </div>
+            </div>
+        </div>
         <button id="modal-prev"  class="modal-nav modal-nav--prev" aria-label="Anterior">&#8249;</button>
         <button id="modal-next"  class="modal-nav modal-nav--next" aria-label="Siguiente">&#8250;</button>
         <div class="modal-content-wrap">
@@ -696,6 +741,10 @@
             txtComentario.value = m.correccion || '';
             secComentario.style.display = revisorNick ? 'block' : 'none';
 
+            // Papelera: solo el dueño de la web (el servidor lo vuelve a comprobar)
+            document.getElementById('modal-borrar').style.display = esDueno() ? 'block' : 'none';
+            document.getElementById('confirm-borrar').style.display = 'none';
+
             document.getElementById('btnGuardarComentario').onclick = async () => {
                 const correccion = txtComentario.value.trim();
                 if (!correccion) return;
@@ -732,6 +781,58 @@
             document.getElementById('img-modal').classList.remove('open');
         });
 
+        // ── Borrar mano (solo el dueño) ──
+        const OWNER_NICK = 'y0saan';
+        function esDueno() {
+            return !!revisorNick && revisorNick.toLowerCase() === OWNER_NICK;
+        }
+
+        const confirmBorrar = document.getElementById('confirm-borrar');
+        document.getElementById('modal-borrar').addEventListener('click', e => {
+            e.stopPropagation();
+            if (esDueno()) confirmBorrar.style.display = 'flex';
+        });
+        document.getElementById('confirm-no').addEventListener('click', e => {
+            e.stopPropagation();
+            confirmBorrar.style.display = 'none';
+        });
+        confirmBorrar.addEventListener('click', e => {
+            e.stopPropagation();
+            if (e.target === confirmBorrar) confirmBorrar.style.display = 'none';
+        });
+        document.getElementById('confirm-si').addEventListener('click', async e => {
+            e.stopPropagation();
+            confirmBorrar.style.display = 'none';
+            const m = manosActuales[indexActual];
+            if (!m || !esDueno()) return;
+            let data;
+            try {
+                const r = await fetch('borrar_mano.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nick: revisorNick, password: revisorPass, mano_id: m.id })
+                });
+                data = await r.json();
+            } catch (err) {
+                alert('Error al borrar la mano: ' + err.message);
+                return;
+            }
+            if (data.status !== 'success') {
+                alert('Error: ' + data.message);
+                return;
+            }
+            manosActuales.splice(indexActual, 1);
+            renderGrid(manosActuales);
+            const contador = document.getElementById('results-count');
+            contador.textContent = `${manosActuales.length} mano${manosActuales.length !== 1 ? 's' : ''} encontrada${manosActuales.length !== 1 ? 's' : ''}`;
+            if (manosActuales.length === 0) {
+                document.getElementById('img-modal').classList.remove('open');
+            } else {
+                indexActual = Math.min(indexActual, manosActuales.length - 1);
+                abrirModal(indexActual);
+            }
+        });
+
         document.getElementById('modal-prev').addEventListener('click', () => {
             if (indexActual > 0) abrirModal(--indexActual);
         });
@@ -747,6 +848,11 @@
         document.addEventListener('keydown', e => {
             const modal = document.getElementById('img-modal');
             if (!modal.classList.contains('open')) return;
+            const confirmEl = document.getElementById('confirm-borrar');
+            if (confirmEl.style.display !== 'none') {           // diálogo de borrar abierto
+                if (e.key === 'Escape') confirmEl.style.display = 'none';
+                return;
+            }
             if (e.key === 'Escape')      modal.classList.remove('open');
             if (e.key === 'ArrowLeft'  && indexActual > 0)                          abrirModal(--indexActual);
             if (e.key === 'ArrowRight' && indexActual < manosActuales.length - 1)   abrirModal(++indexActual);
