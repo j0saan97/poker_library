@@ -25,9 +25,15 @@ if (!empty($_GET['variedad'])) {
     $types       .= 's';
 }
 if (!empty($_GET['subtipo'])) {
-    $conditions[] = 's.nombre = ?';
-    $params[]     = $_GET['subtipo'];
-    $types       .= 's';
+    // Uno o varios subtipos separados por coma (p. ej. "6Max - SIN ANTE,ZOOM")
+    $subtipos = array_values(array_filter(array_map('trim', explode(',', $_GET['subtipo'])), 'strlen'));
+    if ($subtipos) {
+        $conditions[] = 's.nombre IN (' . implode(',', array_fill(0, count($subtipos), '?')) . ')';
+        foreach ($subtipos as $st) {
+            $params[] = $st;
+            $types   .= 's';
+        }
+    }
 }
 if (!empty($_GET['nivel'])) {
     $conditions[] = 'm.nivel_stake = ?';
