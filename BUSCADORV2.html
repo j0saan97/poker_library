@@ -158,11 +158,12 @@
             flex-direction: column;
             align-items: center;
             max-width: 90vw;
-            max-height: 90vh;
+            max-height: 94vh;
+            overflow-y: auto;
         }
         .modal-content-wrap img {
             max-width: 100%;
-            max-height: 80vh;
+            max-height: 68vh;
             object-fit: contain;
             border-radius: 6px;
             box-shadow: 0 0 40px rgba(0,0,0,0.8);
@@ -173,6 +174,14 @@
             font-size: 0.85rem;
             text-align: center;
             line-height: 1.6;
+        }
+        .modal-info--top { margin-top: 0; margin-bottom: 10px; }
+
+        /* Ordenador: texto del modal más grande */
+        @media (min-width: 992px) {
+            .modal-info          { font-size: 1.1rem; }
+            #correccion-texto    { font-size: 1.05rem !important; }
+            #btnGuardarComentario { font-size: 1rem; }
         }
         .modal-close {
             position: fixed;
@@ -370,8 +379,10 @@
         <button id="modal-prev"  class="modal-nav modal-nav--prev" aria-label="Anterior">&#8249;</button>
         <button id="modal-next"  class="modal-nav modal-nav--next" aria-label="Siguiente">&#8250;</button>
         <div class="modal-content-wrap">
+            <!-- Contexto de la mano: encima de la imagen -->
+            <div id="modal-info" class="modal-info modal-info--top"></div>
             <img id="modal-img" src="" alt="Mano">
-            <div id="modal-info" class="modal-info"></div>
+            <!-- Debajo de la imagen: solo duda y corrección -->
             <div id="modal-duda" class="modal-info" style="display:none; color:#f0c040;"></div>
 
             <!-- Corrección: visible para todos (con o sin login) -->
